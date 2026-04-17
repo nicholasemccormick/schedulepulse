@@ -1,0 +1,256 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "SchedulePulse API",
+    "version": "1.0.0",
+    "description": "Scheduling API for AI agents — create one-time, delayed, or recurring jobs that fire webhooks to your agent when due.",
+    "contact": {
+      "name": "Colossal API",
+      "url": "https://colossal-api.com"
+    },
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    { "url": "http://localhost:3003", "description": "Local development" }
+  ],
+  "paths": {
+    "/jobs": {
+      "post": {
+        "summary": "Create a new scheduled job",
+        "operationId": "createJob",
+        "tags": ["Jobs"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateJobBody" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Job created",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CreateJobResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" }
+        }
+      },
+      "get": {
+        "summary": "List jobs",
+        "operationId": "listJobs",
+        "tags": ["Jobs"],
+        "parameters": [
+          { "name": "agentId", "in": "query", "schema": { "type": "string" } },
+          { "name": "userId",  "in": "query", "schema": { "type": "string" } },
+          { "name": "status",  "in": "query", "schema": { "$ref": "#/components/schemas/JobStatus" } },
+          { "name": "limit",   "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of jobs",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Job" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/{jobId}": {
+      "get": {
+        "summary": "Get job status and execution history",
+        "operationId": "getJob",
+        "tags": ["Jobs"],
+        "parameters": [
+          { "name": "jobId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job details",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Job" }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "patch": {
+        "summary": "Update a job's schedule, payload, or label",
+        "operationId": "updateJob",
+        "tags": ["Jobs"],
+        "parameters": [
+          { "name": "jobId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateJobBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated job",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Job" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      },
+      "delete": {
+        "summary": "Cancel a job",
+        "operationId": "cancelJob",
+        "tags": ["Jobs"],
+        "parameters": [
+          { "name": "jobId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "Job cancelled" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/jobs/{jobId}/history": {
+      "get": {
+        "summary": "Get a job's execution history",
+        "operationId": "getJobHistory",
+        "tags": ["Jobs"],
+        "parameters": [
+          { "name": "jobId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job execution history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jobId":    { "type": "string", "format": "uuid" },
+                    "runCount": { "type": "integer" },
+                    "history":  { "type": "array", "items": { "$ref": "#/components/schemas/JobRun" } }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health check",
+        "operationId": "healthCheck",
+        "tags": ["System"],
+        "responses": {
+          "200": { "description": "Service is healthy" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "JobType": {
+        "type": "string",
+        "enum": ["one-time", "recurring", "delayed"]
+      },
+      "JobStatus": {
+        "type": "string",
+        "enum": ["pending", "running", "completed", "failed", "cancelled"]
+      },
+      "JobRun": {
+        "type": "object",
+        "required": ["runAt", "statusCode"],
+        "properties": {
+          "runAt":        { "type": "string", "format": "date-time" },
+          "statusCode":   { "type": "integer" },
+          "responseBody": { "type": "string" },
+          "error":        { "type": "string" }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "required": ["id", "agentId", "userId", "webhookUrl", "payload", "schedule", "type", "status", "createdAt", "nextRunAt", "runCount", "history"],
+        "properties": {
+          "id":             { "type": "string", "format": "uuid" },
+          "agentId":        { "type": "string" },
+          "userId":         { "type": "string" },
+          "label":          { "type": "string" },
+          "webhookUrl":     { "type": "string", "format": "uri" },
+          "payload":        { "type": "object" },
+          "schedule":       { "type": "string", "description": "ISO datetime for one-time/delayed jobs, cron expression for recurring" },
+          "type":           { "$ref": "#/components/schemas/JobType" },
+          "status":         { "$ref": "#/components/schemas/JobStatus" },
+          "createdAt":      { "type": "string", "format": "date-time" },
+          "nextRunAt":      { "type": "string", "format": "date-time" },
+          "lastRunAt":      { "type": "string", "format": "date-time" },
+          "lastStatusCode": { "type": "integer" },
+          "runCount":       { "type": "integer" },
+          "maxRuns":        { "type": "integer" },
+          "history":        { "type": "array", "items": { "$ref": "#/components/schemas/JobRun" } }
+        }
+      },
+      "CreateJobBody": {
+        "type": "object",
+        "required": ["agentId", "userId", "webhookUrl", "payload", "schedule", "type"],
+        "properties": {
+          "agentId":    { "type": "string" },
+          "userId":     { "type": "string" },
+          "label":      { "type": "string" },
+          "webhookUrl": { "type": "string", "format": "uri" },
+          "payload":    { "type": "object" },
+          "schedule":   { "type": "string", "description": "ISO datetime for one-time/delayed jobs, cron expression for recurring" },
+          "type":       { "$ref": "#/components/schemas/JobType" },
+          "maxRuns":    { "type": "integer", "description": "Optional cap on run count — only valid when type=recurring" }
+        }
+      },
+      "CreateJobResponse": {
+        "type": "object",
+        "properties": {
+          "jobId":     { "type": "string", "format": "uuid" },
+          "status":    { "type": "string", "example": "pending" },
+          "nextRunAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "UpdateJobBody": {
+        "type": "object",
+        "properties": {
+          "schedule": { "type": "string" },
+          "payload":  { "type": "object" },
+          "label":    { "type": "string" }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Bad request",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } }
+      },
+      "NotFound": {
+        "description": "Not found",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } }
+      },
+      "Conflict": {
+        "description": "Conflict",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } }
+      }
+    }
+  }
+}
